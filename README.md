@@ -1,6 +1,60 @@
 # PharmAudit — 21 CFR Part 11 Data Integrity Toolkit
 
-A modular, config-driven Python toolkit for auditing pharmaceutical batch records and electronic logs against **21 CFR Part 11** data integrity expectations, including ALCOA+ principles and ML-powered anomaly detection.
+A full-stack pharmaceutical data integrity audit platform that validates batch records against **21 CFR Part 11** regulations and **ALCOA+** principles. Supports structured data files (CSV, Excel), scanned paper records (PDF), and photos of handwritten forms — with AI-powered extraction via **Anthropic Claude** or **OpenAI GPT-4o**.
+
+---
+
+## What It Does
+
+Pharmaceutical batch records must meet strict data integrity standards under FDA 21 CFR Part 11. PharmAudit automates the entire audit process:
+
+1. **Ingests** batch data from any format — upload a CSV, Excel, PDF, or even a photo of a paper record
+2. **Extracts** structured data from PDFs and images using Claude Vision or GPT-4o
+3. **Validates** every record against 14 configurable compliance rules (completeness, uniqueness, referential integrity, timestamp sequencing, value control, numeric ranges)
+4. **Detects** statistical anomalies using Isolation Forest ML — catches out-of-spec readings that pass rule checks
+5. **Reports** a rich dark-themed HTML audit report with expandable findings, plain-English explanations, correction guidance, and a data quality score
+
+---
+
+## Live Demo
+
+```
+bash run.sh
+```
+
+Opens automatically at **http://localhost:5001**
+
+![Upload UI](assets/ui-preview.png)
+
+---
+
+## Key Features
+
+### AI-Powered Document Extraction
+- Upload PDFs of printed batch records or photos of handwritten forms
+- Claude (Anthropic) or GPT-4o (OpenAI) extracts structured tabular data automatically
+- PDFs are automatically converted to images when using OpenAI
+- Extracted data is validated through the same compliance pipeline as structured files
+
+### Config-Driven Rule Engine
+- All 14 validation rules defined in a single YAML file — no code changes needed to add or modify rules
+- 7 check types: `completeness`, `uniqueness`, `referential_integrity`, `timestamp_sequence`, `timestamp_within_batch`, `value_in_set`, `numeric_range`
+- Every finding includes a plain-English description of what the violation means and step-by-step correction guidance
+
+### ML Anomaly Detection
+- Isolation Forest algorithm detects statistical outliers per parameter group
+- Catches readings that are within spec limits but abnormal relative to the overall data distribution
+- Each anomaly flagged with an anomaly score and investigation guidance
+
+### Smart Auto-Repair
+- When only measurement data is uploaded (no batch header records), PharmAudit automatically infers batch record stubs from the parameter data — eliminating hundreds of false "orphaned foreign key" findings
+
+### Dark-Themed Audit Report
+- Interactive HTML report with expandable rows — click any finding to see a two-panel explanation: what it means and how to fix it
+- Data quality score with animated progress bar
+- Passed checks section with green cards for every rule that found zero issues
+- Findings sorted by severity (Critical → Major → Minor)
+- ALCOA+ principle tags on every finding
 
 ---
 
@@ -9,92 +63,144 @@ A modular, config-driven Python toolkit for auditing pharmaceutical batch record
 ```
 pharma-data-integrity-audit/
 ├── config/
-│   └── validation_rules.yaml   # All rules defined here — no code changes needed
+│   └── validation_rules.yaml     # All 14 rules defined here
 ├── src/
-│   ├── database_seeder.py      # Generates SQLite DB with 500+ rows + planted issues
-│   ├── rule_engine.py          # Config-driven validation engine
-│   ├── anomaly_detector.py     # Isolation Forest ML anomaly detection
-│   ├── reporter.py             # CSV + HTML report generation
-│   └── main.py                 # Pipeline orchestrator
+│   ├── app.py                    # Flask web server (port 5001)
+│   ├── ingester.py               # Multi-format ingestion + AI extraction
+│   ├── rule_engine.py            # YAML-driven compliance validator
+│   ├── anomaly_detector.py       # Isolation Forest ML detection
+│   ├── reporter.py               # Dark-theme HTML + CSV report generator
+│   ├── database_seeder.py        # Demo DB with 500+ rows + planted violations
+│   └── main.py                   # CLI pipeline orchestrator
+├── templates/
+│   └── index.html                # Dark-theme upload UI
 ├── tests/
-│   └── test_rule_engine.py     # Pytest unit tests for each check type
-├── reports/                    # Auto-generated output (gitignored)
+│   ├── sample_excels/            # 4 Excel test files (clean + violations)
+│   ├── sample_pdfs/              # 3 PDF batch records (clean, violations, audit log)
+│   ├── sample_images/            # 2 images (handwritten form, QC results sheet)
+│   ├── generate_test_files.py    # Script that generates all test files
+│   └── test_rule_engine.py       # Pytest unit tests
+├── reports/                      # Auto-generated reports (gitignored)
 ├── requirements.txt
-└── README.md
+└── run.sh                        # One-click Mac launcher
 ```
 
 ### Data Flow
 
 ```
-SQLite DB (pharma_audit.db)
-        │
-        ▼
-┌─────────────────────┐     ┌──────────────────────────┐
-│   Rule Engine       │     │   Anomaly Detector       │
-│  (YAML-driven)      │     │  (Isolation Forest)      │
-│  ─ completeness     │     │  ─ Per-parameter groups  │
-│  ─ uniqueness       │     │  ─ contamination=5%      │
-│  ─ ref. integrity   │     └──────────────────────────┘
-│  ─ timestamp seq.   │              │
-│  ─ value_in_set     │              │
-│  ─ numeric_range    │              │
-└─────────────────────┘              │
-        │                            │
-        └─────────┬──────────────────┘
-                  ▼
-         ┌──────────────┐
-         │   Reporter   │
-         │  CSV + HTML  │
-         └──────────────┘
+Upload (CSV / Excel / PDF / Image)
+         │
+         ▼
+  ┌──────────────────────────────────────┐
+  │            ingester.py               │
+  │  CSV/Excel → pandas → SQLite         │
+  │  PDF/Image → Claude or GPT-4o        │
+  │              → JSON → SQLite         │
+  │  Auto-generate batch stubs if needed │
+  └──────────────────────────────────────┘
+         │
+         ▼
+  ┌──────────────────┐   ┌──────────────────────────┐
+  │  rule_engine.py  │   │   anomaly_detector.py    │
+  │  14 YAML rules   │   │   Isolation Forest ML    │
+  │  ALCOA+ mapped   │   │   Per-parameter groups   │
+  └──────────────────┘   └──────────────────────────┘
+         │                         │
+         └──────────┬──────────────┘
+                    ▼
+           ┌─────────────┐
+           │ reporter.py │
+           │ HTML + CSV  │
+           └─────────────┘
 ```
 
 ---
 
-## ALCOA+ Mapping
+## ALCOA+ Compliance Mapping
 
-| ALCOA+ Principle | Rule(s) Enforcing It |
+| ALCOA+ Principle | Rules Enforcing It |
 |---|---|
-| **Attributable** | RULE-001, RULE-002, RULE-007, RULE-008 — ensures operator_id and batch linkage are present and valid |
-| **Legible** | Value-in-set checks (RULE-011, RULE-012) — enforces controlled vocabulary |
-| **Contemporaneous** | RULE-003, RULE-009, RULE-010 — validates timestamps exist and are in logical sequence |
-| **Original** | RULE-004, RULE-005, RULE-006 — no duplicate primary keys |
-| **Accurate** | RULE-013, RULE-014 — numeric range checks on measured parameters |
+| **Attributable** | RULE-001, RULE-002, RULE-007, RULE-008 — operator_id and batch linkage present and valid |
+| **Legible** | RULE-011, RULE-012 — controlled vocabulary enforcement |
+| **Contemporaneous** | RULE-003, RULE-009, RULE-010 — timestamps exist and in logical sequence |
+| **Original** | RULE-004, RULE-005, RULE-006 — no duplicate identifiers |
+| **Accurate** | RULE-013, RULE-014 — numeric range checks on measured values |
 | **Complete** | RULE-001 through RULE-003 — no required fields are null |
-| **Consistent** | Referential integrity rules — cross-table consistency |
-| **Enduring** | Database-backed immutable audit trail |
-| **Available** | Reports auto-generated at each audit run |
+| **Consistent** | Referential integrity rules — cross-table FK validation |
+| **Enduring** | SQLite-backed immutable audit trail |
+| **Available** | Reports auto-generated and served over HTTP |
 
 ---
 
-## Setup
+## Quick Start (Mac)
 
 ```bash
-# 1. Clone
 git clone https://github.com/akashscherian/pharma-data-integrity-audit.git
 cd pharma-data-integrity-audit
+bash run.sh
+```
 
-# 2. Create virtual environment
-python -m venv venv
-source venv/bin/activate   # Windows: venv\Scripts\activate
+`run.sh` automatically:
+- Creates an arm64 virtual environment on first run
+- Installs all dependencies
+- Starts the Flask server
+- Opens **http://localhost:5001** in your browser
 
-# 3. Install dependencies
+To stop: press `Ctrl+C` in the terminal.
+
+---
+
+## Manual Setup
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
 pip install -r requirements.txt
 
-# 4. Run the full audit pipeline
+# Web UI
+python src/app.py
+
+# CLI pipeline (uses seeded demo database)
 python src/main.py
 ```
 
-Reports are written to `reports/` as:
-- `audit_exceptions_<timestamp>.csv`
-- `audit_report_<timestamp>.html`
+---
 
-Open the HTML file in any browser to view the interactive audit dashboard.
+## Supported File Formats
+
+| Format | How It's Processed | API Key Required |
+|---|---|---|
+| `.csv` | Direct pandas parsing | No |
+| `.xlsx` / `.xls` | Multi-sheet Excel — each sheet mapped to a table | No |
+| `.pdf` | AI vision extraction (Claude native PDF / GPT-4o via page images) | Yes |
+| `.png` / `.jpg` / `.jpeg` / `.webp` | AI vision extraction | Yes |
 
 ---
 
-## Adding a New Rule (YAML Only)
+## Validation Rules
 
-No code changes are required to add new validation rules. Simply append to `config/validation_rules.yaml`:
+| Rule ID | Name | Check Type | Severity |
+|---|---|---|---|
+| RULE-001 | completeness_batch_records | completeness | critical |
+| RULE-002 | completeness_batch_parameters | completeness | critical |
+| RULE-003 | completeness_audit_logs | completeness | major |
+| RULE-004 | uniqueness_batch_id | uniqueness | critical |
+| RULE-005 | uniqueness_record_id | uniqueness | critical |
+| RULE-006 | uniqueness_log_id | uniqueness | major |
+| RULE-007 | referential_integrity_parameters_to_batches | referential_integrity | critical |
+| RULE-008 | referential_integrity_logs_to_batches | referential_integrity | major |
+| RULE-009 | timestamp_sequence_batch | timestamp_sequence | critical |
+| RULE-010 | timestamp_within_batch_parameters | timestamp_within_batch | major |
+| RULE-011 | value_in_set_batch_status | value_in_set | minor |
+| RULE-012 | value_in_set_parameter_status | value_in_set | minor |
+| RULE-013 | numeric_range_temperature | numeric_range | major |
+| RULE-014 | numeric_range_ph | numeric_range | critical |
+
+---
+
+## Adding a New Rule (No Code Required)
+
+Append to `config/validation_rules.yaml`:
 
 ```yaml
 - id: RULE-015
@@ -111,17 +217,43 @@ No code changes are required to add new validation rules. Simply append to `conf
   alcoa_principle: accurate
 ```
 
-**Supported `check_type` values:**
+---
 
-| check_type | Description |
+## Test Files
+
+Run to generate all sample files:
+
+```bash
+python tests/generate_test_files.py
+```
+
+| File | Purpose | Planted Issues |
+|---|---|---|
+| `sample_excels/1_batch_parameters_single_sheet.xlsx` | Basic CSV-style upload | None |
+| `sample_excels/2_multi_sheet_all_tables.xlsx` | Multi-table Excel | None |
+| `sample_excels/3_flexible_column_names.xlsx` | Non-standard column names | None |
+| `sample_excels/4_large_realistic_dataset.xlsx` | 197 rows, realistic dataset | 7 planted violations |
+| `sample_pdfs/1_clean_batch_record.pdf` | Printed batch record | None |
+| `sample_pdfs/2_multi_batch_with_violations.pdf` | Two-batch record | Duplicate ID, missing value, out-of-range temp |
+| `sample_pdfs/3_audit_log_report.pdf` | Audit trail only | None |
+| `sample_images/1_handwritten_batch_record.png` | Simulated handwritten form | Missing moisture value |
+| `sample_images/2_qc_results_sheet.jpg` | QC lab results sheet | None |
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
 |---|---|
-| `completeness` | No nulls in specified `fields` list |
-| `uniqueness` | No duplicate values in specified `field` |
-| `referential_integrity` | All FK values exist in parent table |
-| `timestamp_sequence` | `end_field` > `start_field` |
-| `timestamp_within_batch` | Recording timestamp falls within batch window |
-| `value_in_set` | Field value must be in `allowed_values` list |
-| `numeric_range` | Numeric field within `[min_value, max_value]` |
+| Web Framework | Flask 3.x |
+| AI Extraction | Anthropic Claude (claude-sonnet-4-6), OpenAI GPT-4o |
+| PDF Rendering | PyMuPDF (fitz) |
+| Data Processing | pandas, NumPy |
+| ML Anomaly Detection | scikit-learn (Isolation Forest) |
+| Database | SQLite (embedded, no server) |
+| Config | PyYAML |
+| Excel | openpyxl |
+| Frontend | Vanilla HTML/CSS/JS, dark theme |
 
 ---
 
@@ -133,67 +265,4 @@ pytest tests/ -v
 
 ---
 
-## Sample Output
-
-### Console
-
-```
-============================================================
-  STEP 3: Rule-Based Validation
-============================================================
-  [✓] RULE-001 completeness_batch_records → PASS (0 findings)
-  [✗] RULE-002 completeness_batch_parameters → FAIL (3 findings)
-  [✗] RULE-004 uniqueness_batch_id → FAIL (2 findings)
-  [✗] RULE-007 referential_integrity_parameters_to_batches → FAIL (2 findings)
-  [✗] RULE-009 timestamp_sequence_batch → FAIL (1 findings)
-  ...
-
-  Summary: 24 total findings — 12 critical / 9 major / 3 minor
-
-============================================================
-  STEP 4: ML Anomaly Detection (Isolation Forest)
-============================================================
-  [+] Anomalies detected: 21
-  Top anomalies by score:
-    REC-99030 | TEMPERATURE = 85.7 degC | score=-0.2341
-    REC-99031 | PH = 1.2 pH | score=-0.1987
-    REC-99032 | MIXING_SPEED = 310.0 rpm | score=-0.1854
-```
-
-### HTML Report
-
-The HTML report includes:
-- **Summary dashboard** with metric cards (total records, pass/fail, severity counts)
-- **Rule execution table** showing every rule's outcome with colour-coded status
-- **Findings table** sorted by severity with ALCOA+ principle tags
-- **ML anomaly table** with Isolation Forest anomaly scores
-
----
-
-## Planted Data Integrity Issues
-
-The seeder deliberately injects these issues for demonstration:
-
-| Category | Count | Examples |
-|---|---|---|
-| Missing required fields | ~8 | NULL operator_id, NULL product_code |
-| Duplicate primary keys | 3 | BATCH-0001, REC-00001, LOG-00001 |
-| Orphaned foreign keys | 4 | BATCH-GHOST-001/002, BATCH-GHOST-003 |
-| Out-of-sequence timestamps | 2 | end before start, recording outside batch window |
-| Invalid status values | 2 | UNKNOWN_STATUS, BAD_STATUS |
-| Statistical outliers | 4 | Temperature 85.7°C, pH 1.2, RPM 310, Pressure 8.9 |
-
----
-
-## Tech Stack
-
-- **Python 3.11+** — core language
-- **SQLite** — embedded relational database (no server required)
-- **PyYAML** — config-driven rule definitions
-- **pandas** — data loading for ML pipeline
-- **scikit-learn** — Isolation Forest anomaly detection
-- **NumPy** — numerical operations
-
----
-
-*This toolkit is designed for demonstration and educational purposes. In a regulated GxP environment, additional validation (IQ/OQ/PQ), 21 CFR Part 11 electronic signature controls, and audit trail immutability guarantees would be required.*
+*Designed for demonstration and portfolio purposes. In a regulated GxP environment, additional validation (IQ/OQ/PQ), electronic signature controls, and audit trail immutability guarantees would be required per 21 CFR Part 11.*

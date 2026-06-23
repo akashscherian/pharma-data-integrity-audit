@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PharmAudit — Data Integrity Analyzer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+    min-height: 100vh;
+  }
+
+  /* ── Header ──────────────────────────────────────────── */
+  .hdr {
+    background: #162032;
+    border-bottom: 1px solid #1e3a5f;
+    padding: 18px 32px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .hdr-left h1 { font-size: 1.2em; font-weight: 700; color: #e2e8f0; }
+  .hdr-left .sub { font-size: 0.75em; color: #64748b; margin-top: 3px; }
+  .hdr-badge {
+    font-size: 0.7em; background: #1e3a5f; color: #93c5fd;
+    padding: 4px 14px; border-radius: 20px; white-space: nowrap;
+  }
+
+  /* ── Main layout ─────────────────────────────────────── */
+  .main { max-width: 860px; margin: 0 auto; padding: 36px 20px 60px; }
+
+  /* ── Cards ───────────────────────────────────────────── */
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 28px;
+    margin-bottom: 16px;
+  }
+  .card-title { font-size: 0.95em; font-weight: 700; color: #e2e8f0; margin-bottom: 6px; }
+  .card-desc  { font-size: 0.82em; color: #64748b; line-height: 1.55; margin-bottom: 22px; }
+
+  /* ── Drop zone ───────────────────────────────────────── */
+  .dz {
+    border: 2px dashed #334155;
+    border-radius: 10px;
+    padding: 44px 24px;
+    text-align: center;
+    cursor: pointer;
+    background: #162032;
+    transition: border-color .2s, background .2s;
+    user-select: none;
+  }
+  .dz:hover, .dz.over {
+    border-color: #3b82f6;
+    background: #1a2942;
+  }
+  .dz .dz-icon { font-size: 2.4em; margin-bottom: 10px; }
+  .dz .dz-main { font-size: 0.92em; font-weight: 600; color: #e2e8f0; margin-bottom: 5px; }
+  .dz .dz-sub  { font-size: 0.78em; color: #475569; }
+
+  .type-badges { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+  .tb { font-size: 0.67em; font-weight: 700; letter-spacing: .05em; padding: 3px 10px; border-radius: 10px; }
+  .tb-csv   { background: #14532d; color: #4ade80; }
+  .tb-excel { background: #1e3a5f; color: #93c5fd; }
+  .tb-pdf   { background: #450a0a; color: #fca5a5; }
+  .tb-img   { background: #3b0764; color: #d8b4fe; }
+
+  #file-input { display: none; }
+
+  /* ── Selected file pill ──────────────────────────────── */
+  .sel {
+    display: none; align-items: center; gap: 12px;
+    background: #162032; border: 1px solid #1e3a5f;
+    border-radius: 8px; padding: 12px 16px; margin-top: 14px;
+  }
+  .sel .s-icon { font-size: 1.4em; }
+  .sel .s-name { font-size: 0.88em; font-weight: 600; color: #e2e8f0; }
+  .sel .s-size { font-size: 0.75em; color: #64748b; margin-top: 2px; }
+  .sel .s-clr  { margin-left: auto; background: none; border: none; color: #475569; font-size: 1.25em; cursor: pointer; line-height: 1; }
+  .sel .s-clr:hover { color: #e2e8f0; }
+
+  /* ── AI settings panel ───────────────────────────────── */
+  .ai-panel {
+    display: none; margin-top: 14px;
+    background: #1a1033; border: 1px solid #4c1d95;
+    border-radius: 10px; padding: 16px 20px;
+  }
+  .ai-title { font-size: 0.83em; font-weight: 700; color: #c4b5fd; margin-bottom: 14px; display: flex; align-items: center; gap: 6px; }
+  .ai-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+  .ai-row label { font-size: 0.74em; font-weight: 600; color: #94a3b8; display: block; margin-bottom: 5px; }
+  .ai-row select, .ai-row input[type="password"] {
+    background: #0f172a; border: 1px solid #4c1d95; border-radius: 7px;
+    color: #e2e8f0; padding: 8px 12px; font-size: 0.83em; outline: none;
+  }
+  .ai-row select:focus, .ai-row input[type="password"]:focus { border-color: #7c3aed; }
+  .ai-row select { min-width: 195px; }
+  .ai-row input[type="password"] { flex: 1; min-width: 200px; }
+  .ai-caps { font-size: 0.7em; color: #7c3aed; margin-top: 4px; }
+  .ai-note { font-size: 0.71em; color: #4c1d95; margin-top: 10px; color: #7c3aed; }
+
+  /* ── Error message ───────────────────────────────────── */
+  .err {
+    display: none; margin-top: 14px;
+    background: #1c0a0a; border: 1px solid #7f1d1d;
+    border-radius: 8px; padding: 12px 16px;
+    color: #fca5a5; font-size: 0.83em;
+  }
+
+  /* ── Run audit button ────────────────────────────────── */
+  .btn-run {
+    display: block; width: 100%; margin-top: 18px;
+    padding: 13px; background: #2563eb; color: white;
+    border: none; border-radius: 8px; font-size: 0.92em;
+    font-weight: 700; cursor: pointer; transition: background .2s;
+    letter-spacing: .02em;
+  }
+  .btn-run:hover:not(:disabled) { background: #1d4ed8; }
+  .btn-run:disabled { background: #1e293b; color: #475569; cursor: not-allowed; }
+
+  /* ── Loading state ───────────────────────────────────── */
+  .loading { display: none; text-align: center; padding: 40px 28px; }
+  .spinner {
+    width: 44px; height: 44px;
+    border: 3px solid #1e293b; border-top-color: #3b82f6;
+    border-radius: 50%; animation: spin .8s linear infinite;
+    margin: 0 auto 18px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .ld-title { font-size: 0.92em; font-weight: 600; color: #e2e8f0; }
+  .ld-sub   { font-size: 0.78em; color: #475569; margin-top: 6px; }
+
+  /* ── Summary result cards ────────────────────────────── */
+  .summary { display: none; }
+  .sum-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    gap: 10px; margin-bottom: 18px;
+  }
+  .sc {
+    background: #162032; border: 1px solid #334155;
+    border-radius: 8px; padding: 14px 10px; text-align: center;
+  }
+  .sc .sc-lbl { font-size: 0.64em; text-transform: uppercase; letter-spacing: .05em; color: #64748b; margin-bottom: 5px; }
+  .sc .sc-val { font-size: 1.9em; font-weight: 700; line-height: 1; }
+  .sc.neutral  .sc-val { color: #93c5fd; }
+  .sc.critical .sc-val { color: #f87171; }
+  .sc.major    .sc-val { color: #fb923c; }
+  .sc.minor    .sc-val { color: #fbbf24; }
+  .sc.anomaly  .sc-val { color: #c084fc; }
+  .sum-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .btn-report {
+    display: inline-block; padding: 10px 22px;
+    background: #2563eb; color: white; text-decoration: none;
+    border-radius: 8px; font-size: 0.85em; font-weight: 700;
+  }
+  .btn-report:hover { background: #1d4ed8; }
+  .btn-another {
+    background: none; border: 1px solid #334155; color: #94a3b8;
+    padding: 9px 18px; border-radius: 8px; cursor: pointer;
+    font-size: 0.85em; font-weight: 600; transition: border-color .2s, color .2s;
+  }
+  .btn-another:hover { border-color: #3b82f6; color: #e2e8f0; }
+  .ingested-note { font-size: 0.75em; color: #475569; margin-top: 10px; }
+
+  /* ── Embedded report iframe ──────────────────────────── */
+  .report-wrap {
+    display: none;
+    border-radius: 12px; overflow: hidden;
+    border: 1px solid #334155;
+    margin-top: 4px;
+  }
+  .report-wrap iframe { display: block; width: 100%; height: 88vh; border: none; }
+
+  /* ── How it works ────────────────────────────────────── */
+  .how-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .hi {
+    background: #162032; border: 1px solid #1e3a5f;
+    border-radius: 8px; padding: 14px 16px;
+  }
+  .hi .hi-icon  { font-size: 1.4em; margin-bottom: 8px; }
+  .hi .hi-title { font-size: 0.82em; font-weight: 700; color: #93c5fd; margin-bottom: 5px; }
+  .hi .hi-desc  { font-size: 0.75em; color: #64748b; line-height: 1.5; }
+
+  /* ── Footer ──────────────────────────────────────────── */
+  .footer { text-align: center; font-size: 0.72em; color: #334155; padding-top: 8px; }
+
+  /* ── Custom scrollbars ───────────────────────────────── */
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: #0f172a; }
+  ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  * { scrollbar-width: thin; scrollbar-color: #334155 #0f172a; }
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <div class="hdr-left">
+    <h1>PharmAudit &mdash; Data Integrity Analyzer</h1>
+    <div class="sub">21 CFR Part 11 &nbsp;&middot;&nbsp; ALCOA+ Compliant &nbsp;&middot;&nbsp; AI-Powered Paper Record Extraction</div>
+  </div>
+  <span class="hdr-badge">v2.0</span>
+</div>
+
+<div class="main">
+
+  <!-- Upload card -->
+  <div class="card" id="upload-card">
+    <div class="card-title">Upload a Batch Record File</div>
+    <p class="card-desc">
+      Supports structured files <strong style="color:#93c5fd">CSV &amp; Excel</strong> and paper records
+      <strong style="color:#d8b4fe">PDF, JPG &amp; PNG</strong>.
+      AI automatically extracts data from scanned or photographed forms.
+    </p>
+
+    <div class="dz" id="dz">
+      <div class="dz-icon">📂</div>
+      <div class="dz-main">Drop your file here, or click to browse</div>
+      <div class="dz-sub">Max 16 MB &nbsp;&middot;&nbsp; Scanned paper records supported via AI</div>
+      <div class="type-badges">
+        <span class="tb tb-csv">CSV</span>
+        <span class="tb tb-excel">Excel</span>
+        <span class="tb tb-pdf">PDF</span>
+        <span class="tb tb-img">JPG / PNG / WEBP</span>
+      </div>
+    </div>
+
+    <input type="file" id="file-input"
+      accept=".csv,.xlsx,.xls,.pdf,.png,.jpg,.jpeg,.gif,.webp,.tiff,.bmp">
+
+    <!-- Selected file -->
+    <div class="sel" id="sel">
+      <span class="s-icon" id="s-icon">📄</span>
+      <div>
+        <div class="s-name" id="s-name"></div>
+        <div class="s-size" id="s-size"></div>
+      </div>
+      <button class="s-clr" id="s-clr">&times;</button>
+    </div>
+
+    <!-- AI settings — only shown for PDF/image -->
+    <div class="ai-panel" id="ai-panel">
+      <div class="ai-title">🤖 AI Extraction Settings</div>
+      <div class="ai-row">
+        <div>
+          <label for="provider-sel">AI Provider</label>
+          <select id="provider-sel" name="provider">
+            <option value="anthropic">Anthropic (Claude)</option>
+            <option value="openai">OpenAI (GPT-4o)</option>
+          </select>
+          <div class="ai-caps" id="ai-caps">Supports: PDF + Images</div>
+        </div>
+        <div style="flex:1">
+          <label for="api-key">API Key</label>
+          <input type="password" id="api-key"
+            placeholder="Paste key here, or leave blank to use server env var">
+        </div>
+      </div>
+      <div class="ai-note">🔒 Key is used only for this request and never stored.</div>
+    </div>
+
+    <div class="err" id="err"></div>
+
+    <button class="btn-run" id="btn-run" disabled>Run Audit</button>
+  </div>
+
+  <!-- Loading -->
+  <div class="card loading" id="loading">
+    <div class="spinner"></div>
+    <div class="ld-title" id="ld-title">Analyzing your file…</div>
+    <div class="ld-sub"   id="ld-sub"></div>
+  </div>
+
+  <!-- Summary -->
+  <div class="card summary" id="summary">
+    <div class="card-title" style="margin-bottom:14px">Audit Complete</div>
+    <div class="sum-grid">
+      <div class="sc neutral">  <div class="sc-lbl">Rules Run</div>    <div class="sc-val" id="s-rules">—</div></div>
+      <div class="sc critical"> <div class="sc-lbl">Critical</div>      <div class="sc-val" id="s-crit">—</div></div>
+      <div class="sc major">    <div class="sc-lbl">Major</div>         <div class="sc-val" id="s-major">—</div></div>
+      <div class="sc minor">    <div class="sc-lbl">Minor</div>         <div class="sc-val" id="s-minor">—</div></div>
+      <div class="sc anomaly">  <div class="sc-lbl">ML Anomalies</div>  <div class="sc-val" id="s-anom">—</div></div>
+    </div>
+    <div class="sum-actions">
+      <a class="btn-report" id="btn-report" href="#" target="_blank">Open Full Report ↗</a>
+      <button class="btn-another" id="btn-another">Analyze Another File</button>
+    </div>
+    <div class="ingested-note" id="ingested-note"></div>
+  </div>
+
+  <!-- Embedded report -->
+  <div class="report-wrap" id="report-wrap">
+    <iframe id="report-frame" title="Audit Report"></iframe>
+  </div>
+
+  <!-- How it works -->
+  <div class="card">
+    <div class="card-title" style="margin-bottom:14px">How It Works</div>
+    <div class="how-grid">
+      <div class="hi">
+        <div class="hi-icon">📊</div>
+        <div class="hi-title">CSV / Excel</div>
+        <div class="hi-desc">Column names are auto-mapped. Multi-sheet Excel files load each table (batch_records, batch_parameters, audit_logs) separately.</div>
+      </div>
+      <div class="hi">
+        <div class="hi-icon">📋</div>
+        <div class="hi-title">PDF Records</div>
+        <div class="hi-desc">Works on text-based and scanned PDFs. The AI reads and extracts structured batch data from any layout.</div>
+      </div>
+      <div class="hi">
+        <div class="hi-icon">🖼️</div>
+        <div class="hi-title">Photos &amp; Images</div>
+        <div class="hi-desc">Photograph a paper batch record form. AI Vision identifies fields, values, and timestamps automatically.</div>
+      </div>
+      <div class="hi">
+        <div class="hi-icon">🔍</div>
+        <div class="hi-title">Audit Pipeline</div>
+        <div class="hi-desc">14 ALCOA+ rules check completeness, uniqueness, timestamps, and ranges. Click any finding row for a plain-English explanation and step-by-step correction guide.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">PharmAudit Toolkit v2.0 &nbsp;&middot;&nbsp; ALCOA+ Compliant &nbsp;&middot;&nbsp; 21 CFR Part 11</div>
+</div>
+
+<script>
+  const dz          = document.getElementById('dz');
+  const fileInput   = document.getElementById('file-input');
+  const sel         = document.getElementById('sel');
+  const sIcon       = document.getElementById('s-icon');
+  const sName       = document.getElementById('s-name');
+  const sSize       = document.getElementById('s-size');
+  const sClr        = document.getElementById('s-clr');
+  const btnRun      = document.getElementById('btn-run');
+  const err         = document.getElementById('err');
+  const uploadCard  = document.getElementById('upload-card');
+  const loading     = document.getElementById('loading');
+  const ldTitle     = document.getElementById('ld-title');
+  const ldSub       = document.getElementById('ld-sub');
+  const summary     = document.getElementById('summary');
+  const reportWrap  = document.getElementById('report-wrap');
+  const reportFrame = document.getElementById('report-frame');
+  const btnReport   = document.getElementById('btn-report');
+  const btnAnother  = document.getElementById('btn-another');
+  const ingestedNote= document.getElementById('ingested-note');
+  const aiPanel     = document.getElementById('ai-panel');
+  const providerSel = document.getElementById('provider-sel');
+  const aiCaps      = document.getElementById('ai-caps');
+  const apiKey      = document.getElementById('api-key');
+
+  const ICONS = { csv:'📊', xlsx:'📊', xls:'📊', pdf:'📋', png:'🖼️', jpg:'🖼️', jpeg:'🖼️', gif:'🖼️', webp:'🖼️', tiff:'🖼️', bmp:'🖼️' };
+  const AI_EXTS = new Set(['pdf','png','jpg','jpeg','gif','webp','tiff','bmp']);
+  const CAPS = { anthropic:'Supports: PDF + Images', openai:'Supports: PDF + Images' };
+
+  let currentFile = null;
+
+  function fmt(b) {
+    if (b < 1024) return b + ' B';
+    if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+    return (b/1048576).toFixed(1) + ' MB';
+  }
+
+  providerSel.addEventListener('change', () => { aiCaps.textContent = CAPS[providerSel.value] || ''; });
+
+  function setFile(f) {
+    currentFile = f;
+    const ext = f.name.split('.').pop().toLowerCase();
+    sIcon.textContent = ICONS[ext] || '📄';
+    sName.textContent = f.name;
+    sSize.textContent = fmt(f.size);
+    sel.style.display  = 'flex';
+    btnRun.disabled    = false;
+    err.style.display  = 'none';
+    aiPanel.style.display = AI_EXTS.has(ext) ? 'block' : 'none';
+  }
+
+  function clearFile() {
+    currentFile = null;
+    fileInput.value = '';
+    sel.style.display    = 'none';
+    aiPanel.style.display = 'none';
+    btnRun.disabled      = true;
+  }
+
+  function showErr(msg) {
+    err.textContent    = '⚠  ' + msg;
+    err.style.display  = 'block';
+  }
+
+  dz.addEventListener('click', () => fileInput.click());
+  dz.addEventListener('dragover',  e => { e.preventDefault(); dz.classList.add('over'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('over');
+    if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) setFile(fileInput.files[0]); });
+  sClr.addEventListener('click', clearFile);
+
+  btnAnother.addEventListener('click', () => {
+    clearFile();
+    summary.style.display    = 'none';
+    reportWrap.style.display = 'none';
+    uploadCard.style.display = 'block';
+    err.style.display        = 'none';
+  });
+
+  btnRun.addEventListener('click', async () => {
+    if (!currentFile) return;
+    const ext  = currentFile.name.split('.').pop().toLowerCase();
+    const isAI = AI_EXTS.has(ext);
+
+    uploadCard.style.display  = 'none';
+    summary.style.display     = 'none';
+    reportWrap.style.display  = 'none';
+    loading.style.display     = 'block';
+    ldTitle.textContent = isAI ? 'AI is reading your document…' : 'Validating your data…';
+    ldSub.textContent   = isAI
+      ? 'Extracting records from the file. This may take 15–30 seconds.'
+      : 'Running rule engine and anomaly detection…';
+
+    const fd = new FormData();
+    fd.append('file', currentFile);
+    if (isAI) {
+      fd.append('provider', providerSel.value);
+      fd.append('api_key',  apiKey.value.trim());
+    }
+
+    try {
+      const res  = await fetch('/audit', { method: 'POST', body: fd });
+      const data = await res.json();
+      loading.style.display = 'none';
+
+      if (data.error) {
+        uploadCard.style.display = 'block';
+        showErr(data.error);
+        return;
+      }
+
+      const s = data.summary;
+      document.getElementById('s-rules').textContent = s.rules_run;
+      document.getElementById('s-crit').textContent  = s.critical;
+      document.getElementById('s-major').textContent = s.major;
+      document.getElementById('s-minor').textContent = s.minor;
+      document.getElementById('s-anom').textContent  = s.anomalies;
+      btnReport.href = data.report_url;
+
+      const ing = data.ingested;
+      const src = ing.source === 'ai_extracted' ? 'AI-extracted' : 'structured';
+      const tbl = ing.table || (ing.tables || []).join(', ') || '—';
+      let note = `Ingested ${ing.rows} record(s) via ${src} · table(s): ${tbl}`;
+      if (ing.auto_batch_stubs) {
+        note += ` · ${ing.auto_batch_stubs} batch record stubs auto-generated from parameter data`;
+      }
+      ingestedNote.textContent = note;
+
+      summary.style.display    = 'block';
+      reportFrame.src          = data.report_url;
+      reportWrap.style.display = 'block';
+    } catch (e) {
+      loading.style.display    = 'none';
+      uploadCard.style.display = 'block';
+      showErr('Network error: ' + e.message);
+    }
+  });
+</script>
+</body>
+</html>

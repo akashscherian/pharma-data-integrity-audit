@@ -10,3 +10,6 @@ venv/
 .venv/
 pharma_audit.db
 reports/
+uploads/
+.DS_Store
+tests/.DS_Store
