@@ -1,0 +1,189 @@
+dataset_name: "PharmaBatchAudit_v1"
+version: "1.0.0"
+description: "21 CFR Part 11 validation rules for pharmaceutical batch records and electronic logs"
+
+tables:
+  batch_records:
+    required_fields:
+      - batch_id
+      - product_code
+      - operator_id
+      - start_timestamp
+      - end_timestamp
+      - status
+
+  batch_parameters:
+    required_fields:
+      - record_id
+      - batch_id
+      - operator_id
+      - parameter_name
+      - value
+      - unit
+      - recorded_at
+      - status
+
+  audit_logs:
+    required_fields:
+      - log_id
+      - batch_id
+      - operator_id
+      - action
+      - performed_at
+
+rules:
+  - id: RULE-001
+    name: completeness_batch_records
+    description: "All required fields in batch_records must be non-null"
+    table: batch_records
+    check_type: completeness
+    fields: [batch_id, product_code, operator_id, start_timestamp, end_timestamp, status]
+    severity: critical
+    alcoa_principle: attributable
+
+  - id: RULE-002
+    name: completeness_batch_parameters
+    description: "All required fields in batch_parameters must be non-null"
+    table: batch_parameters
+    check_type: completeness
+    fields: [record_id, batch_id, operator_id, parameter_name, value, unit, recorded_at, status]
+    severity: critical
+    alcoa_principle: attributable
+
+  - id: RULE-003
+    name: completeness_audit_logs
+    description: "All required fields in audit_logs must be non-null"
+    table: audit_logs
+    check_type: completeness
+    fields: [log_id, batch_id, operator_id, action, performed_at]
+    severity: critical
+    alcoa_principle: contemporaneous
+
+  - id: RULE-004
+    name: uniqueness_batch_id
+    description: "batch_id must be unique in batch_records (no duplicate primary keys)"
+    table: batch_records
+    check_type: uniqueness
+    field: batch_id
+    severity: critical
+    alcoa_principle: original
+
+  - id: RULE-005
+    name: uniqueness_record_id
+    description: "record_id must be unique in batch_parameters"
+    table: batch_parameters
+    check_type: uniqueness
+    field: record_id
+    severity: critical
+    alcoa_principle: original
+
+  - id: RULE-006
+    name: uniqueness_log_id
+    description: "log_id must be unique in audit_logs"
+    table: audit_logs
+    check_type: uniqueness
+    field: log_id
+    severity: critical
+    alcoa_principle: original
+
+  - id: RULE-007
+    name: referential_integrity_parameters_to_batches
+    description: "Every batch_id in batch_parameters must exist in batch_records"
+    table: batch_parameters
+    check_type: referential_integrity
+    foreign_key: batch_id
+    references_table: batch_records
+    references_field: batch_id
+    severity: critical
+    alcoa_principle: attributable
+
+  - id: RULE-008
+    name: referential_integrity_logs_to_batches
+    description: "Every batch_id in audit_logs must exist in batch_records"
+    table: audit_logs
+    check_type: referential_integrity
+    foreign_key: batch_id
+    references_table: batch_records
+    references_field: batch_id
+    severity: major
+    alcoa_principle: attributable
+
+  - id: RULE-009
+    name: timestamp_sequence_batch
+    description: "end_timestamp must be after start_timestamp in batch_records"
+    table: batch_records
+    check_type: timestamp_sequence
+    start_field: start_timestamp
+    end_field: end_timestamp
+    severity: critical
+    alcoa_principle: contemporaneous
+
+  - id: RULE-010
+    name: timestamp_sequence_parameters_within_batch
+    description: "All parameter recordings must fall within the batch start/end window"
+    table: batch_parameters
+    check_type: timestamp_within_batch
+    timestamp_field: recorded_at
+    batch_table: batch_records
+    batch_id_field: batch_id
+    batch_start_field: start_timestamp
+    batch_end_field: end_timestamp
+    severity: major
+    alcoa_principle: contemporaneous
+
+  - id: RULE-011
+    name: status_value_check_batch
+    description: "status in batch_records must be one of allowed values"
+    table: batch_records
+    check_type: value_in_set
+    field: status
+    allowed_values: ["IN_PROGRESS", "COMPLETED", "FAILED", "QUARANTINED", "RELEASED"]
+    severity: major
+    alcoa_principle: accurate
+
+  - id: RULE-012
+    name: status_value_check_parameters
+    description: "status in batch_parameters must be one of allowed values"
+    table: batch_parameters
+    check_type: value_in_set
+    field: status
+    allowed_values: ["PASS", "FAIL", "PENDING", "REVIEWED"]
+    severity: major
+    alcoa_principle: accurate
+
+  # Example of a new rule added via YAML only — no code changes required:
+  - id: RULE-013
+    name: value_range_check_temperature
+    description: "Temperature values must be within acceptable pharmaceutical range (-80°C to 250°C)"
+    table: batch_parameters
+    check_type: numeric_range
+    field: value
+    filter_field: parameter_name
+    filter_value: "TEMPERATURE"
+    min_value: -80.0
+    max_value: 250.0
+    severity: major
+    alcoa_principle: accurate
+
+  - id: RULE-014
+    name: value_range_check_ph
+    description: "pH values must be within valid chemical range (0 to 14)"
+    table: batch_parameters
+    check_type: numeric_range
+    field: value
+    filter_field: parameter_name
+    filter_value: "PH"
+    min_value: 0.0
+    max_value: 14.0
+    severity: minor
+    alcoa_principle: accurate
+
+anomaly_detection:
+  enabled: true
+  table: batch_parameters
+  numeric_fields: [value]
+  group_by: parameter_name
+  contamination: 0.05
+  n_estimators: 100
+  random_state: 42
+  output_severity: major
