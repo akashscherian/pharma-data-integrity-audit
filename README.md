@@ -24,8 +24,6 @@ bash run.sh
 
 Opens automatically at **http://localhost:5001**
 
-![Upload UI](assets/ui-preview.png)
-
 ---
 
 ## Key Features
