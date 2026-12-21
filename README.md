@@ -1,8 +1,12 @@
 # PharmAudit — 21 CFR Part 11 Data Integrity Toolkit
 
-A full-stack pharmaceutical data integrity audit platform that validates batch records against **21 CFR Part 11** regulations and **ALCOA+** principles. Supports structured data files (CSV, Excel), scanned paper records (PDF), and photos of handwritten forms — with AI-powered extraction via **Anthropic Claude** or **OpenAI GPT-4o**.
+[![tests](https://github.com/akashscherian/pharma-data-integrity-audit/actions/workflows/tests.yml/badge.svg)](https://github.com/akashscherian/pharma-data-integrity-audit/actions/workflows/tests.yml)
+
+A full-stack pharmaceutical data integrity audit platform that checks batch records for data integrity problems, using rules based on **21 CFR Part 11** and **ALCOA+** principles. Supports structured data files (CSV, Excel), scanned paper records (PDF), and photos of handwritten forms — with AI-powered extraction via **Anthropic Claude** or **OpenAI GPT-4o**.
 
 ---
+
+![PharmAudit report for the sample dataset](docs/report.png)
 
 ## What It Does
 
@@ -13,16 +17,6 @@ Pharmaceutical batch records must meet strict data integrity standards under FDA
 3. **Validates** every record against 14 configurable compliance rules (completeness, uniqueness, referential integrity, timestamp sequencing, value control, numeric ranges)
 4. **Detects** statistical anomalies using Isolation Forest ML — catches out-of-spec readings that pass rule checks
 5. **Reports** a rich dark-themed HTML audit report with expandable findings, plain-English explanations, correction guidance, and a data quality score
-
----
-
-## Live Demo
-
-```
-bash run.sh
-```
-
-Opens automatically at **http://localhost:5001**
 
 ---
 
@@ -45,7 +39,7 @@ Opens automatically at **http://localhost:5001**
 - Each anomaly flagged with an anomaly score and investigation guidance
 
 ### Smart Auto-Repair
-- When only measurement data is uploaded (no batch header records), PharmAudit automatically infers batch record stubs from the parameter data — eliminating hundreds of false "orphaned foreign key" findings
+- When only measurement data is uploaded (no batch header records), PharmAudit automatically infers batch record stubs from the parameter data — avoiding hundreds of "orphaned foreign key" findings (see [Known Limitations](#known-limitations))
 
 ### Dark-Themed Audit Report
 - Interactive HTML report with expandable rows — click any finding to see a two-panel explanation: what it means and how to fix it
@@ -77,10 +71,12 @@ pharma-data-integrity-audit/
 │   ├── sample_pdfs/              # 3 PDF batch records (clean, violations, audit log)
 │   ├── sample_images/            # 2 images (handwritten form, QC results sheet)
 │   ├── generate_test_files.py    # Script that generates all test files
-│   └── test_rule_engine.py       # Pytest unit tests
+│   ├── test_ingester.py          # Pytest: file ingestion
+│   ├── test_reporter.py          # Pytest: report badge
+│   └── test_rule_engine.py       # Pytest: rule engine
 ├── reports/                      # Auto-generated reports (gitignored)
 ├── requirements.txt
-└── run.sh                        # One-click Mac launcher
+└── run.sh                        # Launcher for macOS and Linux
 ```
 
 ### Data Flow
@@ -114,23 +110,20 @@ Upload (CSV / Excel / PDF / Image)
 
 ---
 
-## ALCOA+ Compliance Mapping
+## ALCOA+ Mapping
 
-| ALCOA+ Principle | Rules Enforcing It |
+| ALCOA+ Principle | Rules |
 |---|---|
-| **Attributable** | RULE-001, RULE-002, RULE-007, RULE-008 — operator_id and batch linkage present and valid |
-| **Legible** | RULE-011, RULE-012 — controlled vocabulary enforcement |
-| **Contemporaneous** | RULE-003, RULE-009, RULE-010 — timestamps exist and in logical sequence |
-| **Original** | RULE-004, RULE-005, RULE-006 — no duplicate identifiers |
-| **Accurate** | RULE-013, RULE-014 — numeric range checks on measured values |
-| **Complete** | RULE-001 through RULE-003 — no required fields are null |
-| **Consistent** | Referential integrity rules — cross-table FK validation |
-| **Enduring** | SQLite-backed immutable audit trail |
-| **Available** | Reports auto-generated and served over HTTP |
+| **Attributable** | RULE-001, RULE-002, RULE-007, RULE-008: required fields are filled and records link to a real batch |
+| **Contemporaneous** | RULE-003, RULE-009, RULE-010: timestamps exist and are in a logical order |
+| **Original** | RULE-004, RULE-005, RULE-006: no duplicate identifiers |
+| **Accurate** | RULE-011 to RULE-014: allowed status values and plausible measurements |
+
+Legible, Complete, Consistent, Enduring and Available do not have a dedicated rule yet.
 
 ---
 
-## Quick Start (Mac)
+## Quick Start (macOS / Linux)
 
 ```bash
 git clone https://github.com/akashscherian/pharma-data-integrity-audit.git
@@ -139,7 +132,7 @@ bash run.sh
 ```
 
 `run.sh` automatically:
-- Creates an arm64 virtual environment on first run
+- Creates a virtual environment on first run
 - Installs all dependencies
 - Starts the Flask server
 - Opens **http://localhost:5001** in your browser
@@ -181,18 +174,18 @@ python src/main.py
 |---|---|---|---|
 | RULE-001 | completeness_batch_records | completeness | critical |
 | RULE-002 | completeness_batch_parameters | completeness | critical |
-| RULE-003 | completeness_audit_logs | completeness | major |
+| RULE-003 | completeness_audit_logs | completeness | critical |
 | RULE-004 | uniqueness_batch_id | uniqueness | critical |
 | RULE-005 | uniqueness_record_id | uniqueness | critical |
-| RULE-006 | uniqueness_log_id | uniqueness | major |
+| RULE-006 | uniqueness_log_id | uniqueness | critical |
 | RULE-007 | referential_integrity_parameters_to_batches | referential_integrity | critical |
 | RULE-008 | referential_integrity_logs_to_batches | referential_integrity | major |
 | RULE-009 | timestamp_sequence_batch | timestamp_sequence | critical |
-| RULE-010 | timestamp_within_batch_parameters | timestamp_within_batch | major |
-| RULE-011 | value_in_set_batch_status | value_in_set | minor |
-| RULE-012 | value_in_set_parameter_status | value_in_set | minor |
-| RULE-013 | numeric_range_temperature | numeric_range | major |
-| RULE-014 | numeric_range_ph | numeric_range | critical |
+| RULE-010 | timestamp_sequence_parameters_within_batch | timestamp_within_batch | major |
+| RULE-011 | status_value_check_batch | value_in_set | major |
+| RULE-012 | status_value_check_parameters | value_in_set | major |
+| RULE-013 | value_range_check_temperature | numeric_range | major |
+| RULE-014 | value_range_check_ph | numeric_range | minor |
 
 ---
 
@@ -252,6 +245,14 @@ python tests/generate_test_files.py
 | Config | PyYAML |
 | Excel | openpyxl |
 | Frontend | Vanilla HTML/CSS/JS, dark theme |
+
+---
+
+## Known Limitations
+
+- **Inferred batch records.** If a file has measurements but no batch headers, PharmAudit creates placeholder headers so the other rules can run. Rules that check batch headers then pass on data the tool made up. A real audit should report the headers as missing.
+- **Missing status defaults to PASS.** A measurement without a status is stored as `PASS` instead of being flagged.
+- **Rules with nothing to check show PASS.** For example, the audit log rules pass when no audit log was uploaded.
 
 ---
 

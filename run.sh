@@ -1,29 +1,23 @@
-#!/bin/bash
-# PharmAudit — Mac launcher
-# Double-click this file or run: bash run.sh
-
-set -e
+#!/usr/bin/env bash
+# PharmAudit launcher for macOS and Linux. Run: bash run.sh
+set -euo pipefail
 cd "$(dirname "$0")"
 
-PYTHON="arch -arm64 /usr/local/bin/python3"
 VENV="venv"
+URL="http://localhost:5001"
 
-# Create virtual environment if it doesn't exist
-if [ ! -d "$VENV" ]; then
-  echo "Setting up for the first time (takes ~1 min)..."
-  arch -arm64 /usr/local/bin/python3 -m venv "$VENV"
-  arch -arm64 "$VENV/bin/pip" install --quiet -r requirements.txt
-  arch -arm64 "$VENV/bin/pip" install --quiet openai
-  echo "Setup complete."
+if [ ! -x "$VENV/bin/python" ]; then
+  echo "Setting up for the first time (takes about a minute)..."
+  python3 -m venv "$VENV"
+  "$VENV/bin/python" -m pip install --quiet -r requirements.txt
 fi
 
-# Open browser after 2 seconds
-(sleep 2 && open http://localhost:5001) &
+# Open the browser shortly after the server starts, if this machine has an opener.
+if command -v open >/dev/null; then
+  (sleep 2 && open "$URL") &
+elif command -v xdg-open >/dev/null; then
+  (sleep 2 && xdg-open "$URL" >/dev/null 2>&1) &
+fi
 
-echo ""
-echo "  PharmAudit is starting..."
-echo "  Opening http://localhost:5001 in your browser"
-echo "  Press Ctrl+C to stop"
-echo ""
-
-arch -arm64 "$VENV/bin/python" src/app.py
+echo "PharmAudit: $URL (Ctrl+C to stop)"
+exec "$VENV/bin/python" src/app.py

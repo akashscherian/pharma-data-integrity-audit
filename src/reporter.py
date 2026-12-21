@@ -165,7 +165,7 @@ HTML_TEMPLATE = """\
     <h1>21 CFR Part 11 &mdash; Data Integrity Audit Report</h1>
     <div class="sub">Dataset: {dataset_name} &nbsp;&middot;&nbsp; Run: {run_timestamp} &nbsp;&middot;&nbsp; Operator: SYSTEM</div>
   </div>
-  <span class="tag">ALCOA+ Compliant</span>
+  <span class="tag">{verdict}</span>
 </div>
 
 <div class="sum-grid">
@@ -248,7 +248,7 @@ HTML_TEMPLATE = """\
 
 </div>
 
-<div class="footer">PharmAudit Toolkit v2.0 &nbsp;&middot;&nbsp; {run_timestamp} &nbsp;&middot;&nbsp; ALCOA+ Compliant</div>
+<div class="footer">PharmAudit Toolkit v2.0 &nbsp;&middot;&nbsp; {run_timestamp} &nbsp;&middot;&nbsp; ALCOA+ checks</div>
 
 <script>
 function tog(id) {{
@@ -265,6 +265,13 @@ function tog(id) {{
 
 def _severity_badge(severity: str) -> str:
     return f'<span class="badge badge-{severity}">{severity.upper()}</span>'
+
+
+def _verdict(total_failed: int) -> str:
+    """Header text. Never claims compliance: passing these rules does not prove it."""
+    if total_failed == 0:
+        return "No rule violations found"
+    return f"{total_failed} rule violation{'s' if total_failed != 1 else ''} found"
 
 
 def _status_badge(status: str) -> str:
@@ -419,6 +426,7 @@ def generate_reports(
         total_checked=total_checked,
         total_passed=total_passed,
         total_failed=total_failed,
+        verdict=_verdict(total_failed),
         count_critical=count_critical,
         count_major=count_major,
         count_minor=count_minor,
