@@ -115,7 +115,6 @@ def _normalize_df(df: pd.DataFrame, table: str) -> pd.DataFrame:
 
     if table == "batch_parameters":
         df["value"] = pd.to_numeric(df["value"], errors="coerce")
-        df["status"] = df["status"].fillna("PASS")
         if df["record_id"].isna().all():
             df["record_id"] = [f"REC-{i:05d}" for i in range(1, len(df) + 1)]
 
