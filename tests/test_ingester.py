@@ -38,3 +38,14 @@ def test_unreadable_number_is_stored_as_missing(tmp_path):
     assert sqlite3.connect(db_path).execute(
         "SELECT value FROM batch_parameters"
     ).fetchone() == (None,)
+
+
+def test_blank_status_stays_missing(tmp_path):
+    _, db_path = _ingest(
+        tmp_path,
+        "record_id,batch_id,operator_id,parameter_name,value,unit,recorded_at,status\n"
+        "R-1,B-1,OP-1,PH,7.1,pH,2025-01-01T10:00:00,\n",
+    )
+    assert sqlite3.connect(db_path).execute(
+        "SELECT status FROM batch_parameters"
+    ).fetchone() == (None,)
